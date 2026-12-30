@@ -92,7 +92,7 @@ class DailyGames(commands.Cog):
         # Show a full top 10 when looking at a single board, otherwise a top 3 for each
         limit = 10 if len(game_modes) == 1 else 3
         embed = discord.Embed(title="Daily Games Leaderboard", color=discord.Color.gold())
-        embed.set_footer(text="Ranked by average number of guesses (lower is better)")
+        embed.set_footer(text="Ranked by average • Higher is better for Krillion, lower for guessing games")
         for game_name, game_key, game_mode in game_modes[:25]:
             rows = await self.model.get_leaderboard(ctx.guild.id, game_key, game_mode, limit=limit)
             lines = []
@@ -129,7 +129,7 @@ class DailyGames(commands.Cog):
         embed.set_author(name=author.display_name, icon_url=author.avatar_url)
         if result.mode:
             embed.add_field(name="Mode", value=result.mode.title())
-        embed.add_field(name="Score" if result.max_attempts else "Shots", value=result.score_display)
+        embed.add_field(name=result.score_label, value=result.score_display)
         if result.difficulty:
             embed.add_field(name="Difficulty", value=result.difficulty.title())
         return embed

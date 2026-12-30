@@ -14,6 +14,14 @@ SCORE_PATTERN = re.compile(
     r"^#?(?P<game>[A-Za-z][\w]{1,30}) #?(?P<number>\d[\d,.]*) (?P<score>[\dXx])/(?P<max>\d+)(?P<hard>\*)?\s*$",
     re.MULTILINE)
 
+# "Krillion #168 🦐" followed by the points on a separate line.
+KRILLION_PATTERN = re.compile(
+    r"^Krillion[ \t]+#(?P<number>\d+)[ \t]*(?:🦐\ufe0f?|:shrimp:|shrimp)[ \t]*\r?\n"
+    r"[ \t]*(?P<points>\d+)[ \t]*\r?$",
+    re.MULTILINE | re.IGNORECASE)
+
+POINT_GAMES = {"krillion"}
+
 URL_PATTERN = re.compile(r"https?://\S+")
 ASCII_ALNUM = re.compile(r"[A-Za-z0-9]")
 
@@ -35,7 +43,13 @@ class GameResult:
         return self.game.lower()
 
     @property
+    def score_label(self):
+        return "Score" if self.max_attempts is not None or self.game_key in POINT_GAMES else "Shots"
+
+    @property
     def score_display(self):
+        if self.game_key in POINT_GAMES:
+            return str(self.attempts)
         if self.max_attempts is None:
             return f"{self.attempts} shot{'s' if self.attempts != 1 else ''}"
         return f"{self.attempts if self.solved else 'X'}/{self.max_attempts}"
@@ -54,6 +68,15 @@ def _extract_url(content: str):
 
 def parse_game_message(content: str) -> Optional[GameResult]:
     """Returns a GameResult if the message is a shared daily game result, otherwise None."""
+    match = KRILLION_PATTERN.search(content)
+    if match:
+        return GameResult(game="Krillion",
+                          number=int(match.group("number")),
+                          attempts=int(match.group("points")),
+                          solved=True,
+                          grid=_extract_grid(content),
+                          url=_extract_url(content))
+
     match = FOUND_PATTERN.search(content)
     if match:
         return GameResult(game=match.group("game"),

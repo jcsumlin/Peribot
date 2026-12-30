@@ -4,7 +4,7 @@ from loguru import logger
 from sqlalchemy import func, case
 
 from .database import Database
-from .dailygame_parser import GameResult
+from .dailygame_parser import GameResult, POINT_GAMES
 from create_databases import DailyGameChannels, DailyGameResults
 
 
@@ -76,30 +76,29 @@ class DailyGamesModel(Database):
         return query.group_by(DailyGameResults.game_key, DailyGameResults.mode) \
             .order_by(DailyGameResults.game_key, DailyGameResults.mode).all()
 
-    def _stats_query(self, server_id: int):
-        return self.session.query(DailyGameResults.user_id,
+    def _stats_query(self, server_id: int, *columns):
+        best = case((DailyGameResults.game_key.in_(POINT_GAMES), func.max(DailyGameResults.attempts)),
+                    else_=func.min(DailyGameResults.attempts))
+        return self.session.query(*columns,
                                   func.avg(DailyGameResults.attempts).label('average'),
                                   func.count(DailyGameResults.id).label('played'),
                                   func.sum(case((DailyGameResults.solved, 1), else_=0)).label('solved'),
-                                  func.min(DailyGameResults.attempts).label('best')) \
+                                  best.label('best')) \
             .filter(DailyGameResults.server_id == server_id)
 
     async def get_leaderboard(self, server_id: int, game_key: str, mode: str, min_played: int = 1, limit: int = 10):
-        """Ranks players by lowest average attempts, ties broken by most games played"""
-        return self._stats_query(server_id) \
+        """Rank by average, breaking ties by most games played."""
+        average = func.avg(DailyGameResults.attempts)
+        order = average.desc() if game_key in POINT_GAMES else average.asc()
+        return self._stats_query(server_id, DailyGameResults.user_id) \
             .filter(DailyGameResults.game_key == game_key, DailyGameResults.mode == mode) \
             .group_by(DailyGameResults.user_id) \
             .having(func.count(DailyGameResults.id) >= min_played) \
-            .order_by(func.avg(DailyGameResults.attempts).asc(), func.count(DailyGameResults.id).desc()) \
+            .order_by(order, func.count(DailyGameResults.id).desc()) \
             .limit(limit).all()
 
     async def get_user_stats(self, server_id: int, user_id: int):
-        return self.session.query(DailyGameResults.game,
-                                  DailyGameResults.mode,
-                                  func.avg(DailyGameResults.attempts).label('average'),
-                                  func.count(DailyGameResults.id).label('played'),
-                                  func.sum(case((DailyGameResults.solved, 1), else_=0)).label('solved'),
-                                  func.min(DailyGameResults.attempts).label('best')) \
-            .filter(DailyGameResults.server_id == server_id, DailyGameResults.user_id == user_id) \
+        return self._stats_query(server_id, DailyGameResults.game, DailyGameResults.mode) \
+            .filter(DailyGameResults.user_id == user_id) \
             .group_by(DailyGameResults.game_key, DailyGameResults.mode) \
             .order_by(DailyGameResults.game_key, DailyGameResults.mode).all()
