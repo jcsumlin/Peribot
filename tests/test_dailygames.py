@@ -17,6 +17,17 @@ class DailyGamesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(parse_game_message("Krillion #169 shrimp\n0").attempts, 0)
         self.assertIsNone(parse_game_message("Krillion #168 🦐\n415 guesses"))
 
+    def test_krillion_mixed_emoji_names(self):
+        result = parse_game_message(
+            "Krillion #168 shrimp\n175\n\n🫧🫧black_large_squaresquidblack_large_squareizakaya_lantern🫧")
+        self.assertEqual((result.number, result.score_display, result.grid), (168, "175", "🫧🫧⬛🦑⬛🏮🫧"))
+
+    def test_krillion_all_tiers(self):
+        for grid in ("🫧🤡🐟🦑🏮🌟⬛", ":bubbles::clown::fish::squid::izakaya_lantern::star2::black_large_square:"):
+            result = parse_game_message(f"Krillion #169 🦐\n300\n\n{grid}\n\nhttps://krillion.io")
+            self.assertEqual(result.grid, "🫧🤡🐟🦑🏮🌟⬛")
+            self.assertEqual(result.url, "https://krillion.io")
+
     async def test_rankings_and_personal_bests(self):
         engine = create_engine("sqlite://")
         self.addCleanup(engine.dispose)

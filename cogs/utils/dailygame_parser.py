@@ -20,6 +20,23 @@ KRILLION_PATTERN = re.compile(
     r"[ \t]*(?P<points>\d+)[ \t]*\r?$",
     re.MULTILINE | re.IGNORECASE)
 
+# Discord may represent some or all of the seven rounds by emoji name.
+KRILLION_EMOJI = {
+    "bubbles": "🫧", "clown_face": "🤡", "clown": "🤡", "fish": "🐟",
+    "squid": "🦑", "izakaya_lantern": "🏮", "star2": "🌟", "black_large_square": "⬛",
+}
+KRILLION_ALIAS = re.compile(r":?(" + "|".join(KRILLION_EMOJI) + r"):?")
+
+
+def _krillion_grid(body: str):
+    for line in body.splitlines():
+        grid = KRILLION_ALIAS.sub(lambda match: KRILLION_EMOJI[match[1]], line.strip())
+        grid = grid.replace(" ", "").replace("\ufe0f", "")
+        if len(grid) == 7 and all(symbol in KRILLION_EMOJI.values() for symbol in grid):
+            return grid
+    return ""
+
+
 POINT_GAMES = {"krillion"}
 
 URL_PATTERN = re.compile(r"https?://\S+")
@@ -74,7 +91,7 @@ def parse_game_message(content: str) -> Optional[GameResult]:
                           number=int(match.group("number")),
                           attempts=int(match.group("points")),
                           solved=True,
-                          grid=_extract_grid(content),
+                          grid=_krillion_grid(content[match.end():]),
                           url=_extract_url(content))
 
     match = FOUND_PATTERN.search(content)
